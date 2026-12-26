@@ -226,7 +226,7 @@ func FirefoxGet(url string) (*http.Response, error) {
 	return resp, err
 }
 
-func MergeTs(am3u8 *M3u8) {
+func MergeTs(am3u8 *M3u8, threadCount int) {
 
 	urls := make([]string, 0, 10)
 	for _, s := range am3u8.Segments {
@@ -236,19 +236,21 @@ func MergeTs(am3u8 *M3u8) {
 	var n sync.WaitGroup
 	urls_len := len(urls)
 
-	NTHREADS := runtime.NumCPU() + 2
-	fmt.Println("Number of threads: ", NTHREADS)
+	if threadCount <= 0 {
+		threadCount = runtime.NumCPU() + 2
+	}
+	fmt.Println("Number of threads: ", threadCount)
 
-	avg_len := urls_len / NTHREADS
+	avg_len := urls_len / threadCount
 	startIndex := 0
 
 	countCh := make(chan int, 4)
 	doneCh := make(chan struct{})
 	print2main := make(chan struct{})
 
-	for i := 0; i < NTHREADS; i++ {
+	for i := 0; i < threadCount; i++ {
 		endIndex := startIndex + avg_len
-		if i < urls_len%NTHREADS {
+		if i < urls_len%threadCount {
 			endIndex += 1
 		}
 		n.Add(1)
@@ -283,31 +285,32 @@ func MergeTs(am3u8 *M3u8) {
 		startIndex = endIndex
 	}
 
+	tick := time.Tick(1 * time.Second)
 	go func() {
 		downloaded := 0
 
 	loop:
 		for {
-			fmt.Printf("\rDownloading %d/%d", downloaded, urls_len)
+
 			select {
 			case <-countCh:
 				downloaded++
+				if downloaded >= urls_len {
+					<-doneCh
+					break loop
+				}
 			case <-doneCh:
 				for range countCh {
 					downloaded++
 				}
-				fmt.Printf("\rDownloading %d/%d\n", downloaded, urls_len)
-				print2main <- struct{}{}
 				break loop
-			default:
-				if downloaded >= urls_len {
-					fmt.Println()
-					break loop
-				}
-				time.Sleep(1 * time.Second)
+			case <-tick:
+				fmt.Printf("\rDownloading %d/%d", downloaded, urls_len)
 			}
 
 		}
+		fmt.Printf("\rDownloading %d/%d\n", downloaded, urls_len)
+		print2main <- struct{}{}
 	}()
 
 	n.Wait()
