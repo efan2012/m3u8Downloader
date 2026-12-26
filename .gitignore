@@ -1,6 +1,8 @@
 music/
 
 *.exe
+m3download
+
 *.mp4
 
 .vscode/
