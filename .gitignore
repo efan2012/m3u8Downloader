@@ -1,0 +1,6 @@
+music/
+
+*.exe
+*.mp4
+
+.vscode/
