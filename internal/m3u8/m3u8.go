@@ -241,23 +241,17 @@ func MergeTs(am3u8 *M3u8, threadCount int) {
 	}
 	fmt.Println("Number of threads: ", threadCount)
 
-	avg_len := urls_len / threadCount
-	startIndex := 0
-
-	countCh := make(chan int, 4)
+	indexCh := make(chan int)
+	countCh := make(chan int, urls_len)
 	doneCh := make(chan struct{})
 	print2main := make(chan struct{})
 
 	for i := 0; i < threadCount; i++ {
-		endIndex := startIndex + avg_len
-		if i < urls_len%threadCount {
-			endIndex += 1
-		}
 		n.Add(1)
-		go func(startIndex, endIndex int) {
+		go func() {
 			defer n.Done()
 			redown := []string{}
-			for j := startIndex; j < endIndex; j++ {
+			for j := range indexCh {
 				var durl string
 				if strings.HasPrefix(urls[j], "/") {
 					durl = am3u8.hostnamePrefix + urls[j]
@@ -281,8 +275,7 @@ func MergeTs(am3u8 *M3u8, threadCount int) {
 				}
 			}
 
-		}(startIndex, endIndex)
-		startIndex = endIndex
+		}()
 	}
 
 	tick := time.Tick(1 * time.Second)
@@ -313,6 +306,10 @@ func MergeTs(am3u8 *M3u8, threadCount int) {
 		print2main <- struct{}{}
 	}()
 
+	for i := range urls {
+		indexCh <- i
+	}
+	close(indexCh)
 	n.Wait()
 	doneCh <- struct{}{}
 	close(countCh)
